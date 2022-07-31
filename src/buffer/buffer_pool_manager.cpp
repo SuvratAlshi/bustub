@@ -151,15 +151,12 @@ Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
      // this also means that all pages are pinned
      if (!victim_present) {
        return nullptr;
-<<<<<<< Updated upstream
      }
 
       // flush victim page if dirty
       if (pages_[frame_id].is_dirty_) {
         disk_manager_->WritePage(pages_[frame_id].page_id_, pages_[frame_id].data_);
         pages_[frame_id].is_dirty_ = false;
-=======
->>>>>>> Stashed changes
       }
     
     // TODO: flush victim page if dirty??
