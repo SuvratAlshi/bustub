@@ -18,6 +18,8 @@
 #include <iostream>
 using namespace std;
 
+// !! TODO: fix indentations
+
 namespace bustub {
 
 BufferPoolManager::BufferPoolManager(size_t pool_size, DiskManager *disk_manager, LogManager *log_manager)
@@ -57,7 +59,7 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
   // if page alread in buffer manager
   if (it != page_table_.end()) {
     frame_id = page_table_[it->second];
-    pages_[frame_id].pin_count_ += 1;
+    pages_[frame_id].pin_count_ += 1; // TODO: is this wrong? we should use page_id ??
     return &pages_[frame_id];
   }
 
@@ -66,7 +68,7 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
     frame_id = free_list_.front();
     free_list_.pop_front();
   } else {
-    bool victim_present = replacer_->Victim(&frame_id);
+    bool victim_present = replacer_->Victim(&frame_id);  // TODO: do you free a page or frame_id??
     // nothing in the free list and replacer
     // this also means that all pages are pinned
     if (!victim_present) {
@@ -149,14 +151,19 @@ Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
      // this also means that all pages are pinned
      if (!victim_present) {
        return nullptr;
+<<<<<<< Updated upstream
      }
 
       // flush victim page if dirty
       if (pages_[frame_id].is_dirty_) {
         disk_manager_->WritePage(pages_[frame_id].page_id_, pages_[frame_id].data_);
         pages_[frame_id].is_dirty_ = false;
+=======
+>>>>>>> Stashed changes
       }
     
+    // TODO: flush victim page if dirty??
+
     // erase victim page_id
     page_table_.erase(page_table_.find(pages_[frame_id].page_id_));
   }
@@ -167,6 +174,8 @@ Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
   pages_[frame_id].page_id_ = new_page_id;
   pages_[frame_id].pin_count_ = 1;
   pages_[frame_id].is_dirty_ = false;
+
+  // TODO: can use page reset() provided
   memset(&pages_[frame_id].data_, 0, PAGE_SIZE);
 
   // add to the page table
@@ -221,6 +230,8 @@ void BufferPoolManager::FlushAllPagesImpl() {
     page_id = it->first;
     frame_id = it->second;
     disk_manager_->WritePage(page_id, pages_[frame_id].data_);
+
+    // TODO: reset dirty bit?
   }
 }
 

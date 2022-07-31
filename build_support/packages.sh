@@ -28,14 +28,15 @@ main() {
 install() {
   set -x
   UNAME=$(uname | tr "[:lower:]" "[:upper:]" )
+  echo $UNAME
 
   case $UNAME in
     DARWIN) install_mac ;;
 
-    LINUX)
+    "LINUX")
       version=$(cat /etc/os-release | grep VERSION_ID | cut -d '"' -f 2)
       case $version in
-        18.04) install_linux ;;
+        20.04) install_linux ;;
         *) give_up ;;
       esac
       ;;
