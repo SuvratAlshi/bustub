@@ -19,6 +19,9 @@
 using namespace std;
 
 // !! TODO: fix indentations
+// TODO: write a layout and description of this module here
+
+// bufferpool consists of pages_. pages_ have frames and pages fit into frames.
 
 namespace bustub {
 
@@ -59,7 +62,7 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
   // if page alread in buffer manager
   if (it != page_table_.end()) {
     frame_id = page_table_[it->second];
-    pages_[frame_id].pin_count_ += 1; // TODO: is this wrong? we should use page_id ??
+    pages_[frame_id].pin_count_ += 1;
     return &pages_[frame_id];
   }
 
@@ -68,7 +71,7 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
     frame_id = free_list_.front();
     free_list_.pop_front();
   } else {
-    bool victim_present = replacer_->Victim(&frame_id);  // TODO: do you free a page or frame_id??
+    bool victim_present = replacer_->Victim(&frame_id);
     // nothing in the free list and replacer
     // this also means that all pages are pinned
     if (!victim_present) {
@@ -80,7 +83,7 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
       pages_[frame_id].is_dirty_ = false;
     }
 
-    // erase victim page_id
+    // remove victim from page_table
     page_table_.erase(page_table_.find(pages_[frame_id].page_id_));
   }  
 
@@ -90,7 +93,6 @@ Page *BufferPoolManager::FetchPageImpl(page_id_t page_id) {
   page_table_[page_id] = frame_id;
 
   // clean the frame and reset meta data to new page
-  pages_[frame_id].ResetMemory();
   pages_[frame_id].page_id_ = page_id;
   pages_[frame_id].pin_count_ = 1;
   pages_[frame_id].is_dirty_ = false;
@@ -108,25 +110,15 @@ bool BufferPoolManager::UnpinPageImpl(page_id_t page_id, bool is_dirty) {
   }
 
   frame_id_t frame_id = page_table_[page_id];
-  replacer_->Unpin(frame_id);
-  pages_[frame_id].pin_count_ = 0;
   pages_[frame_id].is_dirty_ |= is_dirty;
+  pages_[frame_id].pin_count_ -= 1; // decrement count, instead of setting it to 0
+  if (pages_[frame_id].pin_count_ == 0)
+  {
+    // add to replacer now
+    replacer_->Unpin(frame_id);
+  }
   return true;
  }
-
-bool BufferPoolManager::FlushPageImpl(page_id_t page_id) {
-  // guard access via latch
-  std::lock_guard<std::mutex> guard(this->latch_);
-  
-  if (page_table_.find(page_id) == page_table_.end()) {
-    return false;
-  }
-  // Make sure you call DiskManager::WritePage!
-  frame_id_t frame_id = page_table_[page_id];
-  disk_manager_->WritePage(page_id, pages_[frame_id].data_);
-  pages_[frame_id].is_dirty_ = false;
-  return true;
-}
 
 Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
   // 0.   Make sure you call DiskManager::AllocatePage!
@@ -155,11 +147,10 @@ Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
 
       // flush victim page if dirty
       if (pages_[frame_id].is_dirty_) {
+        // can call flush(), but faster to write here (?)
         disk_manager_->WritePage(pages_[frame_id].page_id_, pages_[frame_id].data_);
         pages_[frame_id].is_dirty_ = false;
       }
-    
-    // TODO: flush victim page if dirty??
 
     // erase victim page_id
     page_table_.erase(page_table_.find(pages_[frame_id].page_id_));
@@ -167,20 +158,16 @@ Page *BufferPoolManager::NewPageImpl(page_id_t *page_id) {
 
   new_page_id = disk_manager_->AllocatePage();
   
-  // zero out memory
+  // add new page to bookkeeping
   pages_[frame_id].page_id_ = new_page_id;
   pages_[frame_id].pin_count_ = 1;
   pages_[frame_id].is_dirty_ = false;
-
-  // TODO: can use page reset() provided
-  memset(&pages_[frame_id].data_, 0, PAGE_SIZE);
+  pages_[frame_id].ResetMemory();
 
   // add to the page table
   page_table_[new_page_id] = frame_id;
-
   // set page_id
   *page_id = new_page_id;
-
   // return page pointer
   return &pages_[frame_id];
 }
@@ -211,7 +198,22 @@ bool BufferPoolManager::DeletePageImpl(page_id_t page_id) {
   disk_manager_->DeallocatePage(page_id);
   // erase victim page_id
   page_table_.erase(page_table_.find(pages_[frame_id].page_id_));
+  // add to free list
   free_list_.push_back(frame_id);
+  return true;
+}
+
+bool BufferPoolManager::FlushPageImpl(page_id_t page_id) {
+  // guard access via latch
+  std::lock_guard<std::mutex> guard(this->latch_);
+  
+  if (page_table_.find(page_id) == page_table_.end()) {
+    return false;
+  }
+  // Make sure you call DiskManager::WritePage!
+  frame_id_t frame_id = page_table_[page_id];
+  disk_manager_->WritePage(page_id, pages_[frame_id].data_);
+  pages_[frame_id].is_dirty_ = false;
   return true;
 }
 
@@ -227,8 +229,7 @@ void BufferPoolManager::FlushAllPagesImpl() {
     page_id = it->first;
     frame_id = it->second;
     disk_manager_->WritePage(page_id, pages_[frame_id].data_);
-
-    // TODO: reset dirty bit?
+    pages_[frame_id].is_dirty_ = false;
   }
 }
 
