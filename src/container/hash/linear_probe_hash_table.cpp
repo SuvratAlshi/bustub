@@ -21,6 +21,14 @@
 #include "container/hash/linear_probe_hash_table.h"
 #include "storage/page/hash_table_block_page.h"
 
+// TODO:
+// 1. make hash table persist on disk
+// 2. 
+
+
+// buckets are laid out across block_pages_to_allocate
+// if bucket is 
+
 namespace bustub {
 
 template <typename KeyType, typename ValueType, typename KeyComparator>
@@ -38,7 +46,10 @@ HASH_TABLE_TYPE::LinearProbeHashTable(const std::string &name, BufferPoolManager
       page_id_t block_page_id = INVALID_PAGE_ID;
       
       // get size per block page
-      int block_pages_to_allocate = num_buckets / BLOCK_ARRAY_SIZE + 1;
+      // TODO: you need to allocate pages taking into consideration size of key-value type?? along with BLOCK_ARRAY_SIZE?
+      //       BLOCK_ARRAY_SIZE is in bytes, num_buckets is in cardinal non-unit form
+      //       you need to divide size by size (in bytes) here?!
+      int block_pages_to_allocate = num_buckets / BLOCK_ARRAY_SIZE + 1; // TODO: add another define to say block page size for readability?
 
       for (int i = 0; i < block_pages_to_allocate; i++) {
         auto block_page = reinterpret_cast<HashTableBlockPage<KeyType, ValueType, KeyComparator> *>(buffer_pool_manager_->NewPage(&block_page_id, nullptr)->GetData());
@@ -102,9 +113,10 @@ bool HASH_TABLE_TYPE::GetValue(Transaction *transaction, const KeyType &key, std
     }
     page->RUnlatch();
     
-    j = (j + 1) % BLOCK_ARRAY_SIZE;
+    j = j + 1;
     // fetch the corect block page
-    if (j == bucket_id) {
+    if (j == BLOCK_ARRAY_SIZE) {
+      j = 0;
       i = (i + 1) % header_page->NumBlocks();
       // unpin the previous page before fetching the next one
       this->buffer_pool_manager_->UnpinPage(block_page_id, false, nullptr);
@@ -150,6 +162,8 @@ bool HASH_TABLE_TYPE::Insert(Transaction *transaction, const KeyType &key, const
   do {
     page->WLatch();
     if (block_page->Insert(j, key, value) == true){
+      // TODO: how do we increase value returned from this->GetSize() ??
+      //       not incrementing the size ?
       this->buffer_pool_manager_->UnpinPage(block_page_id, true, nullptr);
       page->WUnlatch();
       this->table_latch_.RUnlock();
@@ -164,10 +178,12 @@ bool HASH_TABLE_TYPE::Insert(Transaction *transaction, const KeyType &key, const
       return false;
     }
 
-    j = (j + 1) % BLOCK_ARRAY_SIZE;
+    // TODO: instead of cycling in the same page, we need to go to the next page
+    j = j + 1;
 
     // fetch the corect block page
-    if (j == bucket_id) {
+    if (j == BLOCK_ARRAY_SIZE) {
+      j = 0;
       i = (i + 1) % header_page->NumBlocks();
       // unpin the previous page before fetching the next one
       this->buffer_pool_manager_->UnpinPage(block_page_id, false, nullptr);
@@ -179,7 +195,15 @@ bool HASH_TABLE_TYPE::Insert(Transaction *transaction, const KeyType &key, const
 
   // remover reader lock
   this->table_latch_.RUnlock();
+  /*
+    TODO:: Need to align with this requirement from the spec
+    You will need to latch the whole hash table when you need to resize. 
+    When resize is called, the size that the table was when resize was called is passed in as an argument. 
+    This is so that if the table was resized while a thread was waiting for the latch, 
+    it can immediately give up the latch and attempt insertion again
+  */
   this->Resize(this->GetSize());
+  // TODO: maybe have a wrapper here that will resize and add/continue the insert?
   this->Insert(transaction, key, value);
   return false;
 }
@@ -225,9 +249,10 @@ bool HASH_TABLE_TYPE::Remove(Transaction *transaction, const KeyType &key, const
 
     page->WUnlatch();
   
-    j = (j + 1) % BLOCK_ARRAY_SIZE;
+    j = j + 1;
     // fetch the corect block page
-    if (j == bucket_id) {
+    if (j == BLOCK_ARRAY_SIZE) {
+      j = 0;
       i = (i + 1) % header_page->NumBlocks();
       block_page_id = header_page->GetBlockPageId(i);
       page = this->buffer_pool_manager_->FetchPage(block_page_id);

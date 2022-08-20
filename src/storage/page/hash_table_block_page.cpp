@@ -13,6 +13,9 @@
 #include "storage/page/hash_table_block_page.h"
 #include "storage/index/generic_key.h"
 
+// TODO: why % / 8 ? --> check occupied readable array
+// with template, 
+
 namespace bustub {
 
 template <typename KeyType, typename ValueType, typename KeyComparator>
@@ -56,6 +59,7 @@ bool HASH_TABLE_BLOCK_TYPE::Insert(slot_offset_t bucket_ind, const KeyType &key,
   int occupied_bit = (occupied_[index] >> bucket_bit) & 0x1;
   int readable_bit = (readable_[index] >> bucket_bit) & 0x1;
   // check bucket_ind does not exceed limit
+  // TODO: why check if bucket_ind < BLOCK_ARRAY_SIZE ????
   if (bucket_ind < BLOCK_ARRAY_SIZE){
     // check bucket_ind is empty and can be occupied
     // either readable and occupied are 0 or readable is 0 and tombstone marked
