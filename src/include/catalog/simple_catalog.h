@@ -43,7 +43,9 @@ class SimpleCatalog {
    * @param log_manager the log manager in use by the system
    */
   SimpleCatalog(BufferPoolManager *bpm, LockManager *lock_manager, LogManager *log_manager)
-      : bpm_{bpm}, lock_manager_{lock_manager}, log_manager_{log_manager} {}
+      : bpm_{bpm}, lock_manager_{lock_manager}, log_manager_{log_manager} {
+        // do we get a page from bpm, to keep oid, and table of tableMetaData??
+      }
 
   /**
    * Create a new table and return its metadata.
@@ -54,14 +56,39 @@ class SimpleCatalog {
    */
   TableMetadata *CreateTable(Transaction *txn, const std::string &table_name, const Schema &schema) {
     BUSTUB_ASSERT(names_.count(table_name) == 0, "Table names should be unique!");
-    return nullptr;
+    this->next_table_oid_ += 1;
+
+    // need to create tableHeap
+    std::unique_ptr<TableHeap> table_heap(new TableHeap(this->bpm_, this->lock_manager_, this->log_manager_, txn));
+    // create meta data
+    std::unique_ptr<TableMetadata> table_meta_data(new TableMetadata(schema, table_name, std::move(table_heap), this->next_table_oid_));
+    tables_.insert({this->next_table_oid_, std::move(table_meta_data)});
+    names_.insert({table_name, this->next_table_oid_});
+    return tables_[this->next_table_oid_].get();
   }
 
   /** @return table metadata by name */
-  TableMetadata *GetTable(const std::string &table_name) { return nullptr; }
+  TableMetadata *GetTable(const std::string &table_name) { 
+    std::unordered_map<std::string, table_oid_t>::const_iterator got = names_.find(table_name);
+    if (got == names_.end()) {
+      throw std::out_of_range("Table not found!");
+    }
+    else {
+      table_oid_t oid = got->second;
+      return tables_[oid].get();
+    }
+ }
 
   /** @return table metadata by oid */
-  TableMetadata *GetTable(table_oid_t table_oid) { return nullptr; }
+  TableMetadata *GetTable(table_oid_t table_oid) { 
+    std::unordered_map<table_oid_t, std::unique_ptr<TableMetadata>>::const_iterator got = tables_.find(table_oid);
+    if (got == tables_.end()) {
+      return nullptr;
+    }
+    else {
+      return tables_[table_oid].get();
+    }
+  }
 
  private:
   [[maybe_unused]] BufferPoolManager *bpm_;
