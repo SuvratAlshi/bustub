@@ -6,7 +6,7 @@
 //
 // Identification: src/recovery/log_manager.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -16,9 +16,11 @@ namespace bustub {
 /*
  * set enable_logging = true
  * Start a separate thread to execute flush to disk operation periodically
- * The flush can be triggered when the log buffer is full or buffer pool
- * manager wants to force flush (it only happens when the flushed page has a
- * larger LSN than persistent LSN)
+ * The flush can be triggered when timeout or the log buffer is full or buffer
+ * pool manager wants to force flush (it only happens when the flushed page has
+ * a larger LSN than persistent LSN)
+ *
+ * This thread runs forever until system shutdown/StopFlushThread
  */
 void LogManager::RunFlushThread() {}
 
@@ -47,6 +49,6 @@ void LogManager::StopFlushThread() {}
  *  }
  *
  */
-lsn_t LogManager::AppendLogRecord(LogRecord *log_record) { return INVALID_LSN; }
+auto LogManager::AppendLogRecord(LogRecord *log_record) -> lsn_t { return INVALID_LSN; }
 
 }  // namespace bustub

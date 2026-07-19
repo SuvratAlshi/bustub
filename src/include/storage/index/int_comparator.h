@@ -6,7 +6,7 @@
 //
 // Identification: src/include/storage/index/int_comparator.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -20,6 +20,14 @@ namespace bustub {
  */
 class IntComparator {
  public:
-  inline int operator()(const int lhs, const int rhs) { return lhs - rhs; }
+  inline auto operator()(const int lhs, const int rhs) const -> int {
+    if (lhs < rhs) {
+      return -1;
+    }
+    if (rhs < lhs) {
+      return 1;
+    }
+    return 0;
+  }
 };
 }  // namespace bustub

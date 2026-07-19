@@ -6,7 +6,7 @@
 //
 // Identification: src/type/integer_parent_type.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -18,7 +18,7 @@
 namespace bustub {
 IntegerParentType::IntegerParentType(TypeId type) : NumericType(type) {}
 
-Value IntegerParentType::Min(const Value &left, const Value &right) const {
+auto IntegerParentType::Min(const Value &left, const Value &right) const -> Value {
   assert(left.CheckInteger());
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
@@ -31,7 +31,7 @@ Value IntegerParentType::Min(const Value &left, const Value &right) const {
   return right.Copy();
 }
 
-Value IntegerParentType::Max(const Value &left, const Value &right) const {
+auto IntegerParentType::Max(const Value &left, const Value &right) const -> Value {
   assert(left.CheckInteger());
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {

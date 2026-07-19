@@ -6,102 +6,109 @@
 //
 // Identification: src/include/concurrency/transaction_manager.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
 #pragma once
 
 #include <atomic>
+#include <functional>
+#include <memory>
+#include <mutex>  // NOLINT
+#include <optional>
+#include <shared_mutex>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
+#include "catalog/schema.h"
 #include "common/config.h"
-#include "concurrency/lock_manager.h"
 #include "concurrency/transaction.h"
+#include "concurrency/watermark.h"
 #include "recovery/log_manager.h"
+#include "storage/table/table_heap.h"
+#include "storage/table/tuple.h"
 
 namespace bustub {
-class LockManager;
-
 /**
  * TransactionManager keeps track of all the transactions running in the system.
  */
 class TransactionManager {
  public:
-  explicit TransactionManager(LockManager *lock_manager, LogManager *log_manager = nullptr)
-      : lock_manager_(lock_manager), log_manager_(log_manager) {}
-
+  TransactionManager() = default;
   ~TransactionManager() = default;
 
-  /**
-   * Begins a new transaction.
-   * @param txn an optional transaction object to be initialized, otherwise a new transaction is created
-   * @return an initialized transaction
-   */
-  Transaction *Begin(Transaction *txn = nullptr);
+  auto Begin(IsolationLevel isolation_level = IsolationLevel::SNAPSHOT_ISOLATION) -> Transaction *;
 
-  /**
-   * Commits a transaction.
-   * @param txn the transaction to commit
-   */
-  void Commit(Transaction *txn);
+  auto Commit(Transaction *txn) -> bool;
 
-  /**
-   * Aborts a transaction
-   * @param txn the transaction to abort
-   */
   void Abort(Transaction *txn);
 
-  /**
-   * Global list of running transactions
-   */
+  auto UpdateUndoLink(RID rid, std::optional<UndoLink> prev_link,
+                      std::function<bool(std::optional<UndoLink>)> &&check = nullptr) -> bool;
 
-  /** The transaction map is a global list of all the running transactions in the system. */
-  static std::unordered_map<txn_id_t, Transaction *> txn_map;
+  auto GetUndoLink(RID rid) -> std::optional<UndoLink>;
 
-  /**
-   * Locates and returns the transaction with the given transaction ID.
-   * @param txn_id the id of the transaction to be found, it must exist!
-   * @return the transaction with the given transaction id
-   */
-  static Transaction *GetTransaction(txn_id_t txn_id) {
-    assert(TransactionManager::txn_map.find(txn_id) != TransactionManager::txn_map.end());
-    auto *res = TransactionManager::txn_map[txn_id];
-    assert(res != nullptr);
-    return res;
-  }
+  auto GetUndoLogOptional(UndoLink link) -> std::optional<UndoLog>;
 
-  /** Prevents all transactions from performing operations, used for checkpointing. */
-  void BlockAllTransactions();
+  auto GetUndoLog(UndoLink link) -> UndoLog;
 
-  /** Resumes all transactions, used for checkpointing. */
-  void ResumeTransactions();
+  /** @brief Get the lowest read timestamp in the system. */
+  auto GetWatermark() -> timestamp_t { return running_txns_.GetWatermark(); }
+
+  void GarbageCollection();
+
+  /** protects txn map */
+  std::shared_mutex txn_map_mutex_;
+  /** All transactions, running or committed */
+  std::unordered_map<txn_id_t, std::shared_ptr<Transaction>> txn_map_;
+
+  struct PageVersionInfo {
+    /** protects the map */
+    std::shared_mutex mutex_;
+    /** Stores previous version info for all slots. Note: DO NOT use `[x]` to access it because
+     * it will create new elements even if it does not exist. Use `find` instead.
+     */
+    std::unordered_map<slot_offset_t, UndoLink> prev_link_;
+  };
+
+  /** protects version info */
+  std::shared_mutex version_info_mutex_;
+  /** Stores the previous version of each tuple in the table heap. Do not directly access this field. Use the helper
+   * functions in `transaction_manager_impl.cpp`. */
+  std::unordered_map<page_id_t, std::shared_ptr<PageVersionInfo>> version_info_;
+
+  /** Stores all the read_ts of running txns so as to facilitate garbage collection. */
+  Watermark running_txns_{0};
+
+  /** Only one txn is allowed to commit at a time */
+  std::mutex commit_mutex_;
+  /** The last committed timestamp. */
+  std::atomic<timestamp_t> last_commit_ts_{0};
+
+  /** Catalog */
+  Catalog *catalog_;
+
+  std::atomic<txn_id_t> next_txn_id_{TXN_START_ID};
 
  private:
-  /**
-   * Releases all the locks held by the given transaction.
-   * @param txn the transaction whose locks should be released
-   */
-  void ReleaseLocks(Transaction *txn) {
-    std::unordered_set<RID> lock_set;
-    for (auto item : *txn->GetExclusiveLockSet()) {
-      lock_set.emplace(item);
-    }
-    for (auto item : *txn->GetSharedLockSet()) {
-      lock_set.emplace(item);
-    }
-    for (auto locked_rid : lock_set) {
-      lock_manager_->Unlock(txn, locked_rid);
-    }
-  }
-
-  std::atomic<txn_id_t> next_txn_id_{0};
-  LockManager *lock_manager_ __attribute__((__unused__));
-  LogManager *log_manager_ __attribute__((__unused__));
-
-  /** The global transaction latch is used for checkpointing. */
-  ReaderWriterLatch global_txn_latch_;
+  auto VerifyTxn(Transaction *txn) -> bool;
 };
+
+/**
+ * @brief Update the tuple and its undo link in the table heap atomically.
+ */
+auto UpdateTupleAndUndoLink(
+    TransactionManager *txn_mgr, RID rid, std::optional<UndoLink> undo_link, TableHeap *table_heap, Transaction *txn,
+    const TupleMeta &meta, const Tuple &tuple,
+    std::function<bool(const TupleMeta &meta, const Tuple &tuple, RID rid, std::optional<UndoLink>)> &&check = nullptr)
+    -> bool;
+
+/**
+ * @brief Get the tuple and its undo link in the table heap atomically.
+ */
+auto GetTupleAndUndoLink(TransactionManager *txn_mgr, TableHeap *table_heap, RID rid)
+    -> std::tuple<TupleMeta, Tuple, std::optional<UndoLink>>;
 
 }  // namespace bustub

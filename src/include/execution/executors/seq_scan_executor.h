@@ -6,7 +6,7 @@
 //
 // Identification: src/include/execution/executors/seq_scan_executor.h
 //
-// Copyright (c) 2015-19, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -22,25 +22,22 @@
 namespace bustub {
 
 /**
- * SeqScanExecutor executes a sequential scan over a table.
+ * The SeqScanExecutor executor executes a sequential table scan.
  */
 class SeqScanExecutor : public AbstractExecutor {
  public:
-  /**
-   * Creates a new sequential scan executor.
-   * @param exec_ctx the executor context
-   * @param plan the sequential scan plan to be executed
-   */
-  SeqScanExecutor(ExecutorContext *exec_ctx, const SeqScanPlanNode *plan) : AbstractExecutor(exec_ctx) {}
+  SeqScanExecutor(ExecutorContext *exec_ctx, const SeqScanPlanNode *plan);
 
-  void Init() override {}
+  void Init() override;
 
-  bool Next(Tuple *tuple) override { return false; }
+  auto Next(std::vector<bustub::Tuple> *tuple_batch, std::vector<bustub::RID> *rid_batch, size_t batch_size)
+      -> bool override;
 
-  const Schema *GetOutputSchema() override { return plan_->OutputSchema(); }
+  /** @return The output schema for the sequential scan */
+  auto GetOutputSchema() const -> const Schema & override { return plan_->OutputSchema(); }
 
  private:
-  /** The sequential scan plan node to be executed. */
+  /** The sequential scan plan node to be executed */
   const SeqScanPlanNode *plan_;
 };
 }  // namespace bustub

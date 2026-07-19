@@ -6,14 +6,17 @@
 //
 // Identification: src/include/storage/table/table_iterator.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
 #pragma once
 
 #include <cassert>
+#include <memory>
+#include <utility>
 
+#include "common/macros.h"
 #include "common/rid.h"
 #include "concurrency/transaction.h"
 #include "storage/table/tuple.h"
@@ -29,26 +32,29 @@ class TableIterator {
   friend class Cursor;
 
  public:
-  TableIterator(TableHeap *table_heap, RID rid, Transaction *txn);
+  DISALLOW_COPY(TableIterator);
 
-  ~TableIterator() { delete tuple_; }
+  TableIterator(TableHeap *table_heap, RID rid, RID stop_at_rid);
+  TableIterator(TableIterator &&) = default;
 
-  inline bool operator==(const TableIterator &itr) const { return tuple_->rid_.Get() == itr.tuple_->rid_.Get(); }
+  ~TableIterator() = default;
 
-  inline bool operator!=(const TableIterator &itr) const { return !(*this == itr); }
+  auto GetTuple() -> std::pair<TupleMeta, Tuple>;
 
-  const Tuple &operator*();
+  auto GetRID() -> RID;
 
-  Tuple *operator->();
+  auto IsEnd() -> bool;
 
-  TableIterator &operator++();
-
-  TableIterator operator++(int);
+  auto operator++() -> TableIterator &;
 
  private:
   TableHeap *table_heap_;
-  Tuple *tuple_;
-  Transaction *txn_;
+  RID rid_;
+
+  // When creating table iterator, we will record the maximum RID that we should scan.
+  // Otherwise we will have dead loops when updating while scanning. (In project 4, update should be implemented as
+  // deletion + insertion.)
+  RID stop_at_rid_;
 };
 
 }  // namespace bustub

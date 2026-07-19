@@ -6,7 +6,7 @@
 //
 // Identification: src/type/timestamp_type.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -21,7 +21,7 @@ namespace bustub {
 
 TimestampType::TimestampType() : Type(TypeId::TIMESTAMP) {}
 
-CmpBool TimestampType::CompareEquals(const Value &left, const Value &right) const {
+auto TimestampType::CompareEquals(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return CmpBool::CmpNull;
@@ -29,7 +29,7 @@ CmpBool TimestampType::CompareEquals(const Value &left, const Value &right) cons
   return GetCmpBool(left.GetAs<uint64_t>() == right.GetAs<uint64_t>());
 }
 
-CmpBool TimestampType::CompareNotEquals(const Value &left, const Value &right) const {
+auto TimestampType::CompareNotEquals(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (right.IsNull()) {
     return CmpBool::CmpNull;
@@ -37,7 +37,7 @@ CmpBool TimestampType::CompareNotEquals(const Value &left, const Value &right) c
   return GetCmpBool(left.GetAs<uint64_t>() != right.GetAs<uint64_t>());
 }
 
-CmpBool TimestampType::CompareLessThan(const Value &left, const Value &right) const {
+auto TimestampType::CompareLessThan(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return CmpBool::CmpNull;
@@ -45,7 +45,7 @@ CmpBool TimestampType::CompareLessThan(const Value &left, const Value &right) co
   return GetCmpBool(left.GetAs<uint64_t>() < right.GetAs<uint64_t>());
 }
 
-CmpBool TimestampType::CompareLessThanEquals(const Value &left, const Value &right) const {
+auto TimestampType::CompareLessThanEquals(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return CmpBool::CmpNull;
@@ -53,7 +53,7 @@ CmpBool TimestampType::CompareLessThanEquals(const Value &left, const Value &rig
   return GetCmpBool(left.GetAs<uint64_t>() <= right.GetAs<uint64_t>());
 }
 
-CmpBool TimestampType::CompareGreaterThan(const Value &left, const Value &right) const {
+auto TimestampType::CompareGreaterThan(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return CmpBool::CmpNull;
@@ -61,7 +61,7 @@ CmpBool TimestampType::CompareGreaterThan(const Value &left, const Value &right)
   return GetCmpBool(left.GetAs<int64_t>() > right.GetAs<int64_t>());
 }
 
-CmpBool TimestampType::CompareGreaterThanEquals(const Value &left, const Value &right) const {
+auto TimestampType::CompareGreaterThanEquals(const Value &left, const Value &right) const -> CmpBool {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return CmpBool::CmpNull;
@@ -69,7 +69,7 @@ CmpBool TimestampType::CompareGreaterThanEquals(const Value &left, const Value &
   return GetCmpBool(left.GetAs<uint64_t>() >= right.GetAs<uint64_t>());
 }
 
-Value TimestampType::Min(const Value &left, const Value &right) const {
+auto TimestampType::Min(const Value &left, const Value &right) const -> Value {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return left.OperateNull(right);
@@ -80,7 +80,7 @@ Value TimestampType::Min(const Value &left, const Value &right) const {
   return right.Copy();
 }
 
-Value TimestampType::Max(const Value &left, const Value &right) const {
+auto TimestampType::Max(const Value &left, const Value &right) const -> Value {
   assert(left.CheckComparable(right));
   if (left.IsNull() || right.IsNull()) {
     return left.OperateNull(right);
@@ -91,8 +91,10 @@ Value TimestampType::Max(const Value &left, const Value &right) const {
   return right.Copy();
 }
 
-// Debug
-std::string TimestampType::ToString(const Value &val) const {
+/**
+ * Debug
+ */
+auto TimestampType::ToString(const Value &val) const -> std::string {
   if (val.IsNull()) {
     return "timestamp_null";
   }
@@ -108,15 +110,17 @@ std::string TimestampType::ToString(const Value &val) const {
   tm /= 100000;
   auto year = static_cast<uint16_t>(tm % 10000);
   tm /= 10000;
-  auto tz = static_cast<int>(tm % 27);
+  auto tz = static_cast<int8_t>(tm % 27);
   tz -= 12;
   tm /= 27;
   auto day = static_cast<uint16_t>(tm % 32);
   tm /= 32;
   auto month = static_cast<uint16_t>(tm);
-  char str[30];
-  char zone[5];
-  sprintf(str, "%04d-%02d-%02d %02d:%02d:%02d.%06d", year, month, day, hour, min, sec, micro);  // NOLINT
+  const size_t date_str_len = 30;
+  const size_t zone_len = 5;
+  char str[date_str_len];
+  char zone[zone_len];
+  snprintf(str, date_str_len, "%04d-%02d-%02d %02d:%02d:%02d.%06d", year, month, day, hour, min, sec, micro);
   if (tz >= 0) {
     str[26] = '+';
   } else {
@@ -125,25 +129,32 @@ std::string TimestampType::ToString(const Value &val) const {
   if (tz < 0) {
     tz = -tz;
   }
-  sprintf(zone, "%02d", tz);  // NOLINT
+  snprintf(zone, zone_len, "%02d", tz);  // NOLINT
   str[27] = 0;
   return std::string(std::string(str) + std::string(zone));
 }
 
+/**
+ * Serialize this value into the given storage space
+ */
 void TimestampType::SerializeTo(const Value &val, char *storage) const {
   *reinterpret_cast<uint64_t *>(storage) = val.value_.timestamp_;
 }
 
-// Deserialize a value of the given type from the given storage space.
-Value TimestampType::DeserializeFrom(const char *storage) const {
+/**
+ * Deserialize a value of the given type from the given storage space.
+ */
+auto TimestampType::DeserializeFrom(const char *storage) const -> Value {
   uint64_t val = *reinterpret_cast<const uint64_t *>(storage);
-  return Value(type_id_, val);
+  return {type_id_, val};
 }
 
-// Create a copy of this value
-Value TimestampType::Copy(const Value &val) const { return Value(val); }
+/**
+ * Create a copy of this value
+ */
+auto TimestampType::Copy(const Value &val) const -> Value { return {val}; }
 
-Value TimestampType::CastAs(const Value &val, const TypeId type_id) const {
+auto TimestampType::CastAs(const Value &val, const TypeId type_id) const -> Value {
   switch (type_id) {
     case TypeId::TIMESTAMP:
       return Copy(val);

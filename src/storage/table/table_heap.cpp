@@ -6,181 +6,193 @@
 //
 // Identification: src/storage/table/table_heap.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
 #include <cassert>
+#include <mutex>  // NOLINT
+#include <utility>
 
+#include "common/config.h"
+#include "common/exception.h"
 #include "common/logger.h"
+#include "common/macros.h"
+#include "concurrency/transaction.h"
+#include "fmt/format.h"
+#include "storage/page/page_guard.h"
+#include "storage/page/table_page.h"
 #include "storage/table/table_heap.h"
 
 namespace bustub {
 
-TableHeap::TableHeap(BufferPoolManager *buffer_pool_manager, LockManager *lock_manager, LogManager *log_manager,
-                     page_id_t first_page_id)
-    : buffer_pool_manager_(buffer_pool_manager),
-      lock_manager_(lock_manager),
-      log_manager_(log_manager),
-      first_page_id_(first_page_id) {}
-
-TableHeap::TableHeap(BufferPoolManager *buffer_pool_manager, LockManager *lock_manager, LogManager *log_manager,
-                     Transaction *txn)
-    : buffer_pool_manager_(buffer_pool_manager), lock_manager_(lock_manager), log_manager_(log_manager) {
+/**
+ * Create a table heap without a transaction. (open table)
+ * @param buffer_pool_manager the buffer pool manager
+ * @param first_page_id the id of the first page
+ */
+TableHeap::TableHeap(BufferPoolManager *bpm) : bpm_(bpm) {
   // Initialize the first table page.
-  auto first_page = reinterpret_cast<TablePage *>(buffer_pool_manager_->NewPage(&first_page_id_));
-  BUSTUB_ASSERT(first_page != nullptr, "Couldn't create a page for the table heap.");
-  first_page->WLatch();
-  first_page->Init(first_page_id_, PAGE_SIZE, INVALID_LSN, log_manager_, txn);
-  first_page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(first_page_id_, true);
+  first_page_id_ = bpm->NewPage();
+  last_page_id_ = first_page_id_;
+
+  auto guard = bpm->WritePage(first_page_id_);
+  auto first_page = guard.AsMut<TablePage>();
+  BUSTUB_ASSERT(first_page != nullptr,
+                "Couldn't create a page for the table heap. Have you completed the buffer pool manager project?");
+
+  first_page->Init();
 }
 
-bool TableHeap::InsertTuple(const Tuple &tuple, RID *rid, Transaction *txn) {
-  if (tuple.size_ + 32 > PAGE_SIZE) {  // larger than one page size
-    txn->SetState(TransactionState::ABORTED);
-    return false;
-  }
+TableHeap::TableHeap(bool create_table_heap) : bpm_(nullptr) {}
 
-  auto cur_page = static_cast<TablePage *>(buffer_pool_manager_->FetchPage(first_page_id_));
-  if (cur_page == nullptr) {
-    txn->SetState(TransactionState::ABORTED);
-    return false;
-  }
+/**
+ * Insert a tuple into the table. If the tuple is too large (>= page_size), return std::nullopt.
+ * @param meta tuple meta
+ * @param tuple tuple to insert
+ * @return rid of the inserted tuple
+ */
+auto TableHeap::InsertTuple(const TupleMeta &meta, const Tuple &tuple, LockManager *lock_mgr, Transaction *txn,
+                            table_oid_t oid) -> std::optional<RID> {
+  std::unique_lock<std::mutex> guard(latch_);
+  auto page_guard = bpm_->WritePage(last_page_id_);
 
-  cur_page->WLatch();
-  // Insert into the first page with enough space. If no such page exists, create a new page and insert into that.
-  // INVARIANT: cur_page is WLatched if you leave the loop normally.
-  while (!cur_page->InsertTuple(tuple, rid, txn, lock_manager_, log_manager_)) {
-    auto next_page_id = cur_page->GetNextPageId();
-    // If the next page is a valid page,
-    if (next_page_id != INVALID_PAGE_ID) {
-      // Unlatch and unpin the current page.
-      cur_page->WUnlatch();
-      buffer_pool_manager_->UnpinPage(cur_page->GetTablePageId(), false);
-      // And repeat the process with the next page.
-      cur_page = static_cast<TablePage *>(buffer_pool_manager_->FetchPage(next_page_id));
-      cur_page->WLatch();
-    } else {
-      // Otherwise we have run out of valid pages. We need to create a new page.
-      auto new_page = static_cast<TablePage *>(buffer_pool_manager_->NewPage(&next_page_id));
-      // If we could not create a new page,
-      if (new_page == nullptr) {
-        // Then life sucks and we abort the transaction.
-        cur_page->WUnlatch();
-        buffer_pool_manager_->UnpinPage(cur_page->GetTablePageId(), false);
-        txn->SetState(TransactionState::ABORTED);
-        return false;
-      }
-      // Otherwise we were able to create a new page. We initialize it now.
-      new_page->WLatch();
-      cur_page->SetNextPageId(next_page_id);
-      new_page->Init(next_page_id, PAGE_SIZE, cur_page->GetTablePageId(), log_manager_, txn);
-      cur_page->WUnlatch();
-      buffer_pool_manager_->UnpinPage(cur_page->GetTablePageId(), true);
-      cur_page = new_page;
+  while (true) {
+    auto page = page_guard.AsMut<TablePage>();
+    if (page->GetNextTupleOffset(meta, tuple) != std::nullopt) {
+      break;
     }
+
+    // if there's no tuple in the page, and we can't insert the tuple, then this tuple is too large.
+    BUSTUB_ENSURE(page->GetNumTuples() != 0, "tuple is too large, cannot insert");
+
+    page_id_t next_page_id = bpm_->NewPage();
+    page->SetNextPageId(next_page_id);
+
+    auto next_page_guard = bpm_->WritePage(next_page_id);
+    auto next_page = next_page_guard.AsMut<TablePage>();
+    next_page->Init();
+    last_page_id_ = next_page_id;
+
+    page_guard.Drop();
+    page_guard = std::move(next_page_guard);
   }
-  // This line has caused most of us to double-take and "whoa double unlatch".
-  // We are not, in fact, double unlatching. See the invariant above.
-  cur_page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(cur_page->GetTablePageId(), true);
-  // Update the transaction's write set.
-  txn->GetWriteSet()->emplace_back(*rid, WType::INSERT, Tuple{}, this);
-  return true;
-}
 
-bool TableHeap::MarkDelete(const RID &rid, Transaction *txn) {
-  // TODO(Amadou): remove empty page
-  // Find the page which contains the tuple.
-  auto page = reinterpret_cast<TablePage *>(buffer_pool_manager_->FetchPage(rid.GetPageId()));
-  // If the page could not be found, then abort the transaction.
-  if (page == nullptr) {
-    txn->SetState(TransactionState::ABORTED);
-    return false;
+  auto last_page_id = last_page_id_;
+
+  auto page = page_guard.AsMut<TablePage>();
+  auto slot_id = *page->InsertTuple(meta, tuple);  // NOLINT
+
+  // only allow one insertion at a time; otherwise, it will deadlock.
+  guard.unlock();
+
+#ifndef DISABLE_LOCK_MANAGER
+  if (lock_mgr != nullptr) {
+    BUSTUB_ENSURE(lock_mgr->LockRow(txn, LockManager::LockMode::EXCLUSIVE, oid, RID{last_page_id, slot_id}),
+                  "failed to lock when inserting new tuple");
   }
-  // Otherwise, mark the tuple as deleted.
-  page->WLatch();
-  page->MarkDelete(rid, txn, lock_manager_, log_manager_);
-  page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(page->GetTablePageId(), true);
-  // Update the transaction's write set.
-  txn->GetWriteSet()->emplace_back(rid, WType::DELETE, Tuple{}, this);
-  return true;
+#endif
+
+  page_guard.Drop();
+
+  return RID(last_page_id, slot_id);
 }
 
-bool TableHeap::UpdateTuple(const Tuple &tuple, const RID &rid, Transaction *txn) {
-  // Find the page which contains the tuple.
-  auto page = reinterpret_cast<TablePage *>(buffer_pool_manager_->FetchPage(rid.GetPageId()));
-  // If the page could not be found, then abort the transaction.
-  if (page == nullptr) {
-    txn->SetState(TransactionState::ABORTED);
-    return false;
+/**
+ * Update the meta of a tuple.
+ * @param meta new tuple meta
+ * @param rid the rid of the inserted tuple
+ */
+void TableHeap::UpdateTupleMeta(const TupleMeta &meta, RID rid) {
+  auto page_guard = bpm_->WritePage(rid.GetPageId());
+  auto page = page_guard.AsMut<TablePage>();
+  page->UpdateTupleMeta(meta, rid);
+}
+
+/**
+ * Read a tuple from the table.
+ * @param rid rid of the tuple to read
+ * @return the meta and tuple
+ */
+auto TableHeap::GetTuple(RID rid) -> std::pair<TupleMeta, Tuple> {
+  auto page_guard = bpm_->ReadPage(rid.GetPageId());
+  auto page = page_guard.As<TablePage>();
+  auto [meta, tuple] = page->GetTuple(rid);
+  tuple.rid_ = rid;
+  return std::make_pair(meta, std::move(tuple));
+}
+
+/**
+ * Read a tuple meta from the table. Note: if you want to get tuple and meta together, use `GetTuple` instead
+ * to ensure atomicity.
+ * @param rid rid of the tuple to read
+ * @return the meta
+ */
+auto TableHeap::GetTupleMeta(RID rid) -> TupleMeta {
+  auto page_guard = bpm_->ReadPage(rid.GetPageId());
+  auto page = page_guard.As<TablePage>();
+  return page->GetTupleMeta(rid);
+}
+
+/** @return the iterator of this table. When this iterator is created, it will record the current last tuple in the
+ * table heap, and the iterator will stop at that point, in order to avoid halloween problem. You usually will need to
+ * use this function for project 3. Given that you have already implemented your project 4 update executor as a
+ * pipeline breaker, you may use `MakeEagerIterator` to test whether the update executor is implemented correctly.
+ * There should be no difference between this function and `MakeEagerIterator` in project 4 if everything is
+ * implemented correctly. */
+auto TableHeap::MakeIterator() -> TableIterator {
+  std::unique_lock<std::mutex> guard(latch_);
+  auto last_page_id = last_page_id_;
+  guard.unlock();
+
+  auto page_guard = bpm_->ReadPage(last_page_id);
+  auto page = page_guard.As<TablePage>();
+  auto num_tuples = page->GetNumTuples();
+  page_guard.Drop();
+  return {this, {first_page_id_, 0}, {last_page_id, num_tuples}};
+}
+
+/** @return the iterator of this table. The iterator will stop at the last tuple at the time of iterating. */
+auto TableHeap::MakeEagerIterator() -> TableIterator { return {this, {first_page_id_, 0}, {INVALID_PAGE_ID, 0}}; }
+
+/**
+ * Update a tuple in place. Should NOT be used in project 3. Implement your project 3 update executor as delete and
+ * insert. You will need to use this function in project 4.
+ * @param meta new tuple meta
+ * @param tuple  new tuple
+ * @param rid the rid of the tuple to be updated
+ * @param check the check to run before actually update.
+ */
+auto TableHeap::UpdateTupleInPlace(const TupleMeta &meta, const Tuple &tuple, RID rid,
+                                   std::function<bool(const TupleMeta &meta, const Tuple &table, RID rid)> &&check)
+    -> bool {
+  auto page_guard = bpm_->WritePage(rid.GetPageId());
+  auto page = page_guard.AsMut<TablePage>();
+  auto [old_meta, old_tup] = page->GetTuple(rid);
+  if (check == nullptr || check(old_meta, old_tup, rid)) {
+    page->UpdateTupleInPlaceUnsafe(meta, tuple, rid);
+    return true;
   }
-  // Update the tuple; but first save the old value for rollbacks.
-  Tuple old_tuple;
-  page->WLatch();
-  bool is_updated = page->UpdateTuple(tuple, &old_tuple, rid, txn, lock_manager_, log_manager_);
-  page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(page->GetTablePageId(), is_updated);
-  // Update the transaction's write set.
-  if (is_updated && txn->GetState() != TransactionState::ABORTED) {
-    txn->GetWriteSet()->emplace_back(rid, WType::UPDATE, old_tuple, this);
-  }
-  return is_updated;
+  return false;
 }
 
-void TableHeap::ApplyDelete(const RID &rid, Transaction *txn) {
-  // Find the page which contains the tuple.
-  auto page = reinterpret_cast<TablePage *>(buffer_pool_manager_->FetchPage(rid.GetPageId()));
-  BUSTUB_ASSERT(page != nullptr, "Couldn't find a page containing that RID.");
-  // Delete the tuple from the page.
-  page->WLatch();
-  page->ApplyDelete(rid, txn, log_manager_);
-  lock_manager_->Unlock(txn, rid);
-  page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(page->GetTablePageId(), true);
+auto TableHeap::AcquireTablePageReadLock(RID rid) -> ReadPageGuard { return bpm_->ReadPage(rid.GetPageId()); }
+
+auto TableHeap::AcquireTablePageWriteLock(RID rid) -> WritePageGuard { return bpm_->WritePage(rid.GetPageId()); }
+
+void TableHeap::UpdateTupleInPlaceWithLockAcquired(const TupleMeta &meta, const Tuple &tuple, RID rid,
+                                                   TablePage *page) {
+  page->UpdateTupleInPlaceUnsafe(meta, tuple, rid);
 }
 
-void TableHeap::RollbackDelete(const RID &rid, Transaction *txn) {
-  // Find the page which contains the tuple.
-  auto page = reinterpret_cast<TablePage *>(buffer_pool_manager_->FetchPage(rid.GetPageId()));
-  BUSTUB_ASSERT(page != nullptr, "Couldn't find a page containing that RID.");
-  // Rollback the delete.
-  page->WLatch();
-  page->RollbackDelete(rid, txn, log_manager_);
-  page->WUnlatch();
-  buffer_pool_manager_->UnpinPage(page->GetTablePageId(), true);
+auto TableHeap::GetTupleWithLockAcquired(RID rid, const TablePage *page) -> std::pair<TupleMeta, Tuple> {
+  auto [meta, tuple] = page->GetTuple(rid);
+  tuple.rid_ = rid;
+  return std::make_pair(meta, std::move(tuple));
 }
 
-bool TableHeap::GetTuple(const RID &rid, Tuple *tuple, Transaction *txn) {
-  // Find the page which contains the tuple.
-  auto page = static_cast<TablePage *>(buffer_pool_manager_->FetchPage(rid.GetPageId()));
-  // If the page could not be found, then abort the transaction.
-  if (page == nullptr) {
-    txn->SetState(TransactionState::ABORTED);
-    return false;
-  }
-  // Read the tuple from the page.
-  page->RLatch();
-  bool res = page->GetTuple(rid, tuple, txn, lock_manager_);
-  page->RUnlatch();
-  buffer_pool_manager_->UnpinPage(rid.GetPageId(), false);
-  return res;
+auto TableHeap::GetTupleMetaWithLockAcquired(RID rid, const TablePage *page) -> TupleMeta {
+  return page->GetTupleMeta(rid);
 }
-
-TableIterator TableHeap::Begin(Transaction *txn) {
-  // Start an iterator from the first page.
-  auto page = static_cast<TablePage *>(buffer_pool_manager_->FetchPage(first_page_id_));
-  page->RLatch();
-  RID rid;
-  // If this fails because there is no tuple, then RID will be the default-constructed value, which means EOF.
-  page->GetFirstTupleRid(&rid);
-  page->RUnlatch();
-  buffer_pool_manager_->UnpinPage(first_page_id_, false);
-  return TableIterator(this, rid, txn);
-}
-
-TableIterator TableHeap::End() { return TableIterator(this, RID(INVALID_PAGE_ID, 0), nullptr); }
 
 }  // namespace bustub

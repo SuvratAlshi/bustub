@@ -1,9 +1,22 @@
+//===----------------------------------------------------------------------===//
+//
+//                         BusTub
+//
+// table_generator.h
+//
+// Identification: src/include/catalog/table_generator.h
+//
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
+//
+//===----------------------------------------------------------------------===//
+
 #pragma once
 
+#include <memory>
 #include <utility>
 #include <vector>
 
-#include "catalog/simple_catalog.h"
+#include "catalog/catalog.h"
 #include "execution/executor_context.h"
 #include "storage/table/table_heap.h"
 
@@ -11,6 +24,12 @@ namespace bustub {
 
 static constexpr uint32_t TEST1_SIZE = 1000;
 static constexpr uint32_t TEST2_SIZE = 100;
+static constexpr uint32_t TEST3_SIZE = 100;
+static constexpr uint32_t TEST4_SIZE = 100;
+static constexpr uint32_t TEST6_SIZE = 100;
+static constexpr uint32_t TEST7_SIZE = 100;
+static constexpr uint32_t TEST8_SIZE = 10;
+static constexpr uint32_t TEST9_SIZE = 10;
 static constexpr uint32_t TEST_VARLEN_SIZE = 10;
 
 class TableGenerator {
@@ -20,16 +39,11 @@ class TableGenerator {
    */
   explicit TableGenerator(ExecutorContext *exec_ctx) : exec_ctx_{exec_ctx} {}
 
-  /**
-   * Generate test tables.
-   */
   void GenerateTestTables();
 
  private:
-  /**
-   * Enumeration to characterize the distribution of values in a given column
-   */
-  enum class Dist : uint8_t { Uniform, Zipf_50, Zipf_75, Zipf_95, Zipf_99, Serial };
+  /** Enumeration to characterize the distribution of values in a given column */
+  enum class Dist : uint8_t { Uniform, Zipf_50, Zipf_75, Zipf_95, Zipf_99, Serial, Cyclic };
 
   /**
    * Metadata about the data for a given column. Specifically, the type of the
@@ -97,12 +111,12 @@ class TableGenerator {
         : name_(name), num_rows_(num_rows), col_meta_(std::move(col_meta)) {}
   };
 
-  void FillTable(TableMetadata *info, TableInsertMeta *table_meta);
+  void FillTable(const std::shared_ptr<TableInfo> &info, TableInsertMeta *table_meta);
 
-  std::vector<Value> MakeValues(ColumnInsertMeta *col_meta, uint32_t count);
+  auto MakeValues(ColumnInsertMeta *col_meta, uint32_t count) -> std::vector<Value>;
 
   template <typename CppType>
-  std::vector<Value> GenNumericValues(ColumnInsertMeta *col_meta, uint32_t count);
+  auto GenNumericValues(ColumnInsertMeta *col_meta, uint32_t count) -> std::vector<Value>;
 
  private:
   ExecutorContext *exec_ctx_;

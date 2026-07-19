@@ -6,7 +6,7 @@
 //
 // Identification: test/table/tuple_test.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -23,6 +23,9 @@
 #include "storage/table/tuple.h"
 
 namespace bustub {
+
+static std::filesystem::path db_fname("test.bustub");
+
 // NOLINTNEXTLINE
 TEST(TupleTest, DISABLED_TableHeapTest) {
   // test1: parse create sql statement
@@ -37,35 +40,27 @@ TEST(TupleTest, DISABLED_TableHeapTest) {
   Tuple tuple = ConstructTuple(&schema);
 
   // create transaction
-  auto *transaction = new Transaction(0);
-  auto *disk_manager = new DiskManager("test.db");
+  auto *disk_manager = new DiskManager(db_fname);
   auto *buffer_pool_manager = new BufferPoolManager(50, disk_manager);
-  auto *lock_manager = new LockManager(TwoPLMode::REGULAR, DeadlockMode::PREVENTION);
-  auto *log_manager = new LogManager(disk_manager);
-  auto *table = new TableHeap(buffer_pool_manager, lock_manager, log_manager, transaction);
+  auto *table = new TableHeap(buffer_pool_manager);
 
   std::vector<RID> rid_v;
   for (int i = 0; i < 5000; ++i) {
-    RID rid;
-    table->InsertTuple(tuple, &rid, transaction);
-    rid_v.push_back(rid);
+    auto rid = table->InsertTuple(TupleMeta{0, false}, tuple);
+    if (rid.has_value()) {
+      rid_v.push_back(*rid);
+    }
   }
 
-  TableIterator itr = table->Begin(transaction);
-  while (itr != table->End()) {
+  TableIterator itr = table->MakeIterator();
+  while (!itr.IsEnd()) {
     // std::cout << itr->ToString(schema) << std::endl;
     ++itr;
   }
 
-  // int i = 0;
-  std::shuffle(rid_v.begin(), rid_v.end(), std::default_random_engine(0));
-  for (const auto &rid : rid_v) {
-    // std::cout << i++ << std::endl;
-    assert(table->MarkDelete(rid, transaction) == 1);
-  }
   disk_manager->ShutDown();
-  remove("test.db");  // remove db file
-  remove("test.log");
+  remove(db_fname);  // remove db file
+  remove(disk_manager->GetLogFileName());
   delete table;
   delete buffer_pool_manager;
   delete disk_manager;

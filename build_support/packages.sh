@@ -7,20 +7,28 @@
 ## build and run the DBMS.
 ##
 ## Supported environments:
-##  * Ubuntu 18.04
-##  * macOS
+##  * Ubuntu 24.04 (x86-64)
+##  * macOS 13 Ventura (x86-64 or ARM)
 ## =================================================================
+
+CLANG_VERSION=15
 
 main() {
   set -o errexit
 
-    echo "PACKAGES WILL BE INSTALLED. THIS MAY BREAK YOUR EXISTING TOOLCHAIN."
-    echo "YOU ACCEPT ALL RESPONSIBILITY BY PROCEEDING."
-    read -p "Proceed? [Y/n] : " yn
-    case $yn in
-        Y|y) install;;
-        *) ;;
-    esac
+    if [ "$1" == "-y" ] 
+    then 
+        install
+    else
+        echo "PACKAGES WILL BE INSTALLED. THIS MAY BREAK YOUR EXISTING TOOLCHAIN."
+        echo "YOU ACCEPT ALL RESPONSIBILITY BY PROCEEDING."
+        read -p "Proceed? [y/N] : " yn
+    
+        case $yn in
+            Y|y) install;;
+            *) ;;
+        esac
+    fi
 
     echo "Script complete."
 }
@@ -35,7 +43,8 @@ install() {
     LINUX)
       version=$(cat /etc/os-release | grep VERSION_ID | cut -d '"' -f 2)
       case $version in
-        18.04) install_linux ;;
+        22.04) install_linux ;;
+        24.04) install_linux ;;
         *) give_up ;;
       esac
       ;;
@@ -60,7 +69,7 @@ install_mac() {
   # Install Homebrew.
   if test ! $(which brew); then
     echo "Installing Homebrew (https://brew.sh/)"
-    ruby -e "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
   fi
   # Update Homebrew.
   brew update
@@ -69,7 +78,8 @@ install_mac() {
   brew ls --versions coreutils || brew install coreutils
   brew ls --versions doxygen || brew install doxygen
   brew ls --versions git || brew install git
-  (brew ls --versions llvm | grep 8) || brew install llvm@8
+  (brew ls --versions llvm | grep ${CLANG_VERSION}) || brew install llvm@${CLANG_VERSION}
+  brew ls --versions libelf || brew install libelf
 }
 
 install_linux() {
@@ -78,16 +88,16 @@ install_linux() {
   # Install packages.
   apt-get -y install \
       build-essential \
-      clang-8 \
-      clang-format-8 \
-      clang-tidy-8 \
+      clang-${CLANG_VERSION} \
+      clang-format-${CLANG_VERSION} \
+      clang-tidy-${CLANG_VERSION} \
       cmake \
       doxygen \
       git \
-      g++-7 \
       pkg-config \
-      valgrind \
-      zlib1g-dev
+      zlib1g-dev \
+      libelf-dev \
+      libdwarf-dev
 }
 
 main "$@"

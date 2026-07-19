@@ -6,7 +6,7 @@
 //
 // Identification: src/include/storage/index/generic_key.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -22,7 +22,7 @@ namespace bustub {
 /**
  * Generic key is used for indexing with opaque data.
  *
- * This key type uses an fixed length array to hold data for indexing
+ * This key type uses a fixed length array to hold data for indexing
  * purposes, the actual size of which is specified and instantiated
  * with a template argument.
  */
@@ -30,7 +30,7 @@ template <size_t KeySize>
 class GenericKey {
  public:
   inline void SetFromKey(const Tuple &tuple) {
-    // intialize to 0
+    // initialize to 0
     memset(data_, 0, KeySize);
     memcpy(data_, tuple.GetData(), tuple.GetLength());
   }
@@ -41,7 +41,14 @@ class GenericKey {
     memcpy(data_, &key, sizeof(int64_t));
   }
 
-  inline Value ToValue(Schema *schema, uint32_t column_idx) const {
+  // NOTE: for test purpose only
+  inline auto GetAsInteger() const -> int64_t {
+    int64_t out;
+    memcpy(&out, data_, sizeof(int64_t));
+    return out;
+  }
+
+  inline auto ToValue(Schema *schema, uint32_t column_idx) const -> Value {
     const char *data_ptr;
     const auto &col = schema->GetColumn(column_idx);
     const TypeId column_type = col.GetType();
@@ -57,11 +64,11 @@ class GenericKey {
 
   // NOTE: for test purpose only
   // interpret the first 8 bytes as int64_t from data vector
-  inline int64_t ToString() const { return *reinterpret_cast<int64_t *>(const_cast<char *>(data_)); }
+  inline auto ToString() const -> int64_t { return *reinterpret_cast<int64_t *>(const_cast<char *>(data_)); }
 
   // NOTE: for test purpose only
   // interpret the first 8 bytes as int64_t from data vector
-  friend std::ostream &operator<<(std::ostream &os, const GenericKey &key) {
+  friend auto operator<<(std::ostream &os, const GenericKey &key) -> std::ostream & {
     os << key.ToString();
     return os;
   }
@@ -76,7 +83,7 @@ class GenericKey {
 template <size_t KeySize>
 class GenericComparator {
  public:
-  inline int operator()(const GenericKey<KeySize> &lhs, const GenericKey<KeySize> &rhs) const {
+  inline auto operator()(const GenericKey<KeySize> &lhs, const GenericKey<KeySize> &rhs) const -> int {
     uint32_t column_count = key_schema_->GetColumnCount();
 
     for (uint32_t i = 0; i < column_count; i++) {

@@ -6,7 +6,7 @@
 //
 // Identification: src/include/type/abstract_pool.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -30,7 +30,7 @@ class AbstractPool {
    *
    * TODO: Provide good error codes for failure cases
    */
-  virtual void *Allocate(size_t size) = 0;
+  virtual auto Allocate(size_t size) -> void * = 0;
 
   /**
    * @brief Returns the provided chunk of memory back into the pool

@@ -6,7 +6,7 @@
 //
 // Identification: src/catalog/column.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -14,20 +14,29 @@
 
 #include <sstream>
 #include <string>
+#include "type/type_id.h"
 
 namespace bustub {
 
-std::string Column::ToString() const {
+/** @return a string representation of this column */
+auto Column::ToString(bool simplified) const -> std::string {
+  if (simplified) {
+    std::ostringstream os;
+    os << column_name_ << ":" << Type::TypeIdToString(column_type_);
+    if (column_type_ == VARCHAR) {
+      os << "(" << length_ << ")";
+    }
+    if (column_type_ == VECTOR) {
+      os << "(" << length_ / sizeof(double) << ")";
+    }
+    return (os.str());
+  }
+
   std::ostringstream os;
 
   os << "Column[" << column_name_ << ", " << Type::TypeIdToString(column_type_) << ", "
      << "Offset:" << column_offset_ << ", ";
-
-  if (IsInlined()) {
-    os << "FixedLength:" << fixed_length_;
-  } else {
-    os << "VarLength:" << variable_length_;
-  }
+  os << "Length:" << length_;
   os << "]";
   return (os.str());
 }

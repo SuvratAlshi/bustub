@@ -6,7 +6,7 @@
 //
 // Identification: src/buffer/clock_replacer.cpp
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -16,20 +16,18 @@ using namespace std;
 
 namespace bustub {
 
-ClockReplacer::ClockReplacer(size_t num_pages) {
-    candidates = new list<int>;
-    candidate_attendance = new vector<int>(num_pages, 0);
-}
+/**
+ * Create a new ClockReplacer.
+ * @param num_pages the maximum number of pages the ClockReplacer will be required to store
+ */
+ClockReplacer::ClockReplacer(size_t num_pages) {}
 
-ClockReplacer::~ClockReplacer() {
-    delete candidates;
-    delete candidate_attendance;
-}
+/**
+ * Destroys the ClockReplacer.
+ */
+ClockReplacer::~ClockReplacer() = default;
 
-bool ClockReplacer::Victim(frame_id_t *frame_id) { 
-    if (candidates->size() == 0) {
-        return false;
-    }
+auto ClockReplacer::Victim(frame_id_t *frame_id) -> bool { return false; }
 
     int victim_id = candidates->front();
     candidates->pop_front();
@@ -45,17 +43,6 @@ void ClockReplacer::Pin(frame_id_t frame_id) {
     }
 }
 
-void ClockReplacer::Unpin(frame_id_t frame_id) {
-    // add to the clock replacer vec
-    if (candidate_attendance->at(frame_id)) {
-        return;
-    }
-    candidates->push_back(frame_id);
-    candidate_attendance->at(frame_id) = 1;
-}
-
-size_t ClockReplacer::Size() {
-    return candidates->size();
- }
+auto ClockReplacer::Size() -> size_t { return 0; }
 
 }  // namespace bustub

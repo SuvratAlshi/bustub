@@ -6,7 +6,7 @@
 //
 // Identification: src/include/recovery/log_record.h
 //
-// Copyright (c) 2015-2019, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
@@ -99,38 +99,47 @@ class LogRecord {
   }
 
   // constructor for NEWPAGE type
-  LogRecord(txn_id_t txn_id, lsn_t prev_lsn, LogRecordType log_record_type, page_id_t page_id)
+  LogRecord(txn_id_t txn_id, lsn_t prev_lsn, LogRecordType log_record_type, page_id_t prev_page_id, page_id_t page_id)
       : size_(HEADER_SIZE),
         txn_id_(txn_id),
         prev_lsn_(prev_lsn),
         log_record_type_(log_record_type),
-        prev_page_id_(page_id) {
-    // calculate log record size
-    size_ = HEADER_SIZE + sizeof(page_id_t);
+        prev_page_id_(prev_page_id),
+        page_id_(page_id) {
+    // calculate log record size, header size + sizeof(prev_page_id) + sizeof(page_id)
+    size_ = HEADER_SIZE + sizeof(page_id_t) * 2;
   }
 
   ~LogRecord() = default;
 
-  inline RID &GetDeleteRID() { return delete_rid_; }
+  inline auto GetDeleteTuple() -> Tuple & { return delete_tuple_; }
 
-  inline Tuple &GetInserteTuple() { return insert_tuple_; }
+  inline auto GetDeleteRID() -> RID & { return delete_rid_; }
 
-  inline RID &GetInsertRID() { return insert_rid_; }
+  inline auto GetInsertTuple() -> Tuple & { return insert_tuple_; }
 
-  inline page_id_t GetNewPageRecord() { return prev_page_id_; }
+  inline auto GetInsertRID() -> RID & { return insert_rid_; }
 
-  inline int32_t GetSize() { return size_; }
+  inline auto GetOriginalTuple() -> Tuple & { return old_tuple_; }
 
-  inline lsn_t GetLSN() { return lsn_; }
+  inline auto GetUpdateTuple() -> Tuple & { return new_tuple_; }
 
-  inline txn_id_t GetTxnId() { return txn_id_; }
+  inline auto GetUpdateRID() -> RID & { return update_rid_; }
 
-  inline lsn_t GetPrevLSN() { return prev_lsn_; }
+  inline auto GetNewPageRecord() -> page_id_t { return prev_page_id_; }
 
-  inline LogRecordType &GetLogRecordType() { return log_record_type_; }
+  inline auto GetSize() -> int32_t { return size_; }
+
+  inline auto GetLSN() -> lsn_t { return lsn_; }
+
+  inline auto GetTxnId() -> txn_id_t { return txn_id_; }
+
+  inline auto GetPrevLSN() -> lsn_t { return prev_lsn_; }
+
+  inline auto GetLogRecordType() -> LogRecordType & { return log_record_type_; }
 
   // For debug purpose
-  inline std::string ToString() const {
+  inline auto ToString() const -> std::string {
     std::ostringstream os;
     os << "Log["
        << "size:" << size_ << ", "
@@ -151,21 +160,22 @@ class LogRecord {
   lsn_t prev_lsn_{INVALID_LSN};
   LogRecordType log_record_type_{LogRecordType::INVALID};
 
-  // case1: for delete opeartion, delete_tuple_ for UNDO opeartion
+  // case1: for delete operation, delete_tuple_ for UNDO operation
   RID delete_rid_;
   Tuple delete_tuple_;
 
-  // case2: for insert opeartion
+  // case2: for insert operation
   RID insert_rid_;
   Tuple insert_tuple_;
 
-  // case3: for update opeartion
+  // case3: for update operation
   RID update_rid_;
   Tuple old_tuple_;
   Tuple new_tuple_;
 
-  // case4: for new page opeartion
+  // case4: for new page operation
   page_id_t prev_page_id_{INVALID_PAGE_ID};
+  page_id_t page_id_{INVALID_PAGE_ID};
   static const int HEADER_SIZE = 20;
 };  // namespace bustub
 

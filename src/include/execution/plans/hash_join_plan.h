@@ -6,70 +6,78 @@
 //
 // Identification: src/include/execution/plans/hash_join_plan.h
 //
-// Copyright (c) 2015-19, Carnegie Mellon University Database Group
+// Copyright (c) 2015-2025, Carnegie Mellon University Database Group
 //
 //===----------------------------------------------------------------------===//
 
 #pragma once
 
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "binder/table_ref/bound_join_ref.h"
+#include "execution/expressions/abstract_expression.h"
 #include "execution/plans/abstract_plan.h"
-#include "storage/table/tuple.h"
 
 namespace bustub {
 
 /**
- * HashJoinPlanNode is used to represent performing a hash join between two children plan nodes.
- * By convention, the left child (index 0) is used to build the hash table,
- * and the right child (index 1) is used in probing the hash table.
+ * Hash join performs a JOIN operation with a hash table.
  */
 class HashJoinPlanNode : public AbstractPlanNode {
  public:
-  HashJoinPlanNode(const Schema *output_schema, std::vector<const AbstractPlanNode *> &&children,
-                   const AbstractExpression *predicate, std::vector<const AbstractExpression *> &&left_hash_keys,
-                   std::vector<const AbstractExpression *> &&right_hash_keys)
-      : AbstractPlanNode(output_schema, std::move(children)),
-        predicate_(predicate),
-        left_hash_keys_(std::move(left_hash_keys)),
-        right_hash_keys_(std::move(right_hash_keys)) {}
+  /**
+   * Construct a new HashJoinPlanNode instance.
+   * @param output_schema The output schema for the JOIN
+   * @param children The child plans from which tuples are obtained
+   * @param left_key_expression The expression for the left JOIN key
+   * @param right_key_expression The expression for the right JOIN key
+   */
+  HashJoinPlanNode(SchemaRef output_schema, AbstractPlanNodeRef left, AbstractPlanNodeRef right,
+                   std::vector<AbstractExpressionRef> left_key_expressions,
+                   std::vector<AbstractExpressionRef> right_key_expressions, JoinType join_type)
+      : AbstractPlanNode(std::move(output_schema), {std::move(left), std::move(right)}),
+        left_key_expressions_{std::move(left_key_expressions)},
+        right_key_expressions_{std::move(right_key_expressions)},
+        join_type_(join_type) {}
 
-  PlanType GetType() const override { return PlanType::HashJoin; }
+  /** @return The type of the plan node */
+  auto GetType() const -> PlanType override { return PlanType::HashJoin; }
 
-  /** @return the predicate to be used in the hash join */
-  const AbstractExpression *Predicate() const { return predicate_; }
+  /** @return The expression to compute the left join key */
+  auto LeftJoinKeyExpressions() const -> const std::vector<AbstractExpressionRef> & { return left_key_expressions_; }
 
-  /** @return the left plan node of the hash join, by convention this is used to build the table */
-  const AbstractPlanNode *GetLeftPlan() const {
+  /** @return The expression to compute the right join key */
+  auto RightJoinKeyExpressions() const -> const std::vector<AbstractExpressionRef> & { return right_key_expressions_; }
+
+  /** @return The left plan node of the hash join */
+  auto GetLeftPlan() const -> AbstractPlanNodeRef {
     BUSTUB_ASSERT(GetChildren().size() == 2, "Hash joins should have exactly two children plans.");
     return GetChildAt(0);
   }
 
-  /** @return the right plan node of the hash join */
-  const AbstractPlanNode *GetRightPlan() const {
+  /** @return The right plan node of the hash join */
+  auto GetRightPlan() const -> AbstractPlanNodeRef {
     BUSTUB_ASSERT(GetChildren().size() == 2, "Hash joins should have exactly two children plans.");
     return GetChildAt(1);
   }
 
-  /** @return the left key at the given index */
-  const AbstractExpression *GetLeftKeyAt(uint32_t idx) const { return left_hash_keys_[idx]; }
+  /** @return The join type used in the hash join */
+  auto GetJoinType() const -> JoinType { return join_type_; };
 
-  /** @return the left keys */
-  const std::vector<const AbstractExpression *> &GetLeftKeys() const { return left_hash_keys_; }
+  BUSTUB_PLAN_NODE_CLONE_WITH_CHILDREN(HashJoinPlanNode);
 
-  /** @return the right key at the given index */
-  const AbstractExpression *GetRightKeyAt(uint32_t idx) const { return right_hash_keys_[idx]; }
+  /** The expression to compute the left JOIN key */
+  std::vector<AbstractExpressionRef> left_key_expressions_;
+  /** The expression to compute the right JOIN key */
+  std::vector<AbstractExpressionRef> right_key_expressions_;
 
-  /** @return the right keys */
-  const std::vector<const AbstractExpression *> &GetRightKeys() const { return right_hash_keys_; }
+  /** The join type */
+  JoinType join_type_;
 
- private:
-  /** The hash join predicate. */
-  const AbstractExpression *predicate_;
-  /** The left child's hash keys. */
-  std::vector<const AbstractExpression *> left_hash_keys_;
-  /** The right child's hash keys. */
-  std::vector<const AbstractExpression *> right_hash_keys_;
+ protected:
+  auto PlanNodeToString() const -> std::string override;
 };
+
 }  // namespace bustub
