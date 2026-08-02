@@ -12,8 +12,6 @@
 
 #include "buffer/clock_replacer.h"
 
-using namespace std;
-
 namespace bustub {
 
 /**
@@ -29,19 +27,9 @@ ClockReplacer::~ClockReplacer() = default;
 
 auto ClockReplacer::Victim(frame_id_t *frame_id) -> bool { return false; }
 
-    int victim_id = candidates->front();
-    candidates->pop_front();
-    *frame_id = victim_id;
-    candidate_attendance->at(victim_id) = 0;
-    return true;
-}
+void ClockReplacer::Pin(frame_id_t frame_id) {}
 
-void ClockReplacer::Pin(frame_id_t frame_id) {
-    if (candidate_attendance->at(frame_id) == 1) {
-            candidates->remove(frame_id);
-            candidate_attendance->at(frame_id) = 0;
-    }
-}
+void ClockReplacer::Unpin(frame_id_t frame_id) {}
 
 auto ClockReplacer::Size() -> size_t { return 0; }
 
